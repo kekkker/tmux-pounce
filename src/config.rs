@@ -315,11 +315,11 @@ mod tests {
             ..Config::default()
         };
         config.set("pattern-0", "yolo").unwrap();
-        config.set("pattern-claude-quote", "▎ +\\S").unwrap();
+        config.set("pattern-my-quote", "▎ +\\S").unwrap();
         config.add_builtin_patterns();
         let names: Vec<&str> = config.patterns.keys().map(String::as_str).collect();
-        assert_eq!(names, ["0", "claude-quote", "ip", "sha"]);
-        assert_eq!(config.pattern("claude_quote"), Some("▎ +\\S"));
+        assert_eq!(names, ["0", "my-quote", "ip", "sha"]);
+        assert_eq!(config.pattern("my_quote"), Some("▎ +\\S"));
         assert!(config.set("pattern-1", "(oops").is_err());
     }
 

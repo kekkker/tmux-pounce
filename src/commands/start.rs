@@ -107,17 +107,29 @@ pub fn run(args: Args) {
     if needs_resize {
         tmux.resize_window(&window.window_id, target.pane_width, target.pane_height);
     }
+    let mut restore = Restore {
+        tmux: &tmux,
+        window: &window,
+        target: &target,
+        original: &original,
+        saved,
+        swapped: false,
+    };
     // Swapping a zoomed pane first avoids rendering glitches with tabs and
     // double width characters.
     if target.window_zoomed_flag {
         tmux.swap_panes(&window.pane_id, &target.pane_id);
+        restore.swapped = true;
         view.render();
     } else {
         view.render();
         tmux.swap_panes(&window.pane_id, &target.pane_id);
+        restore.swapped = true;
     }
 
     if config.benchmark_mode {
+        // Leave the hints on screen, for measuring how fast they show up.
+        std::mem::forget(restore);
         return;
     }
 
@@ -134,8 +146,6 @@ pub fn run(args: Args) {
         };
         process_result(&runner, &view, &target);
     }
-
-    teardown(&tmux, &window, &target, &original, &saved);
 }
 
 fn resolve_panes(tmux: &Tmux, pane: &str) -> Option<(Pane, Pane)> {
@@ -230,17 +240,33 @@ fn process_result(runner: &ActionRunner, view: &View<File>, target: &Pane) {
     }
 }
 
-fn teardown(tmux: &Tmux, window: &Window, target: &Pane, original: &Pane, saved: &Saved) {
-    tmux.swap_panes(&window.pane_id, &target.pane_id);
-    tmux.kill_pane(&window.pane_id);
+/// Puts tmux back as it was when dropped, so it happens however `run` ends,
+/// panics included.
+struct Restore<'a> {
+    tmux: &'a Tmux,
+    window: &'a Window,
+    target: &'a Pane,
+    original: &'a Pane,
+    saved: Saved,
+    swapped: bool,
+}
 
-    // Selecting the last pane first keeps `last-pane` working afterwards.
-    if !saved.last_pane_id.is_empty() {
-        tmux.select_pane(&saved.last_pane_id);
+impl Drop for Restore<'_> {
+    fn drop(&mut self) {
+        let (tmux, saved) = (self.tmux, &self.saved);
+        if self.swapped {
+            tmux.swap_panes(&self.window.pane_id, &self.target.pane_id);
+        }
+        tmux.kill_pane(&self.window.pane_id);
+
+        // Selecting the last pane first keeps `last-pane` working afterwards.
+        if !saved.last_pane_id.is_empty() {
+            tmux.select_pane(&saved.last_pane_id);
+        }
+        tmux.select_pane(&self.original.pane_id);
+
+        tmux.set_key_table(&saved.last_key_table);
+        tmux.set_global_option("prefix", &saved.prefix);
+        tmux.set_global_option("prefix2", &saved.prefix2);
     }
-    tmux.select_pane(&original.pane_id);
-
-    tmux.set_key_table(&saved.last_key_table);
-    tmux.set_global_option("prefix", &saved.prefix);
-    tmux.set_global_option("prefix2", &saved.prefix2);
 }

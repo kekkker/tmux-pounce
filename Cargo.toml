@@ -1,0 +1,13 @@
+[package]
+name = "tmux-fingers"
+version = "0.1.0"
+edition = "2024"
+description = "Copy pasting in tmux with vimium/vimperator-like hints. A Rust port of Morantron/tmux-fingers."
+license = "MIT"
+
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

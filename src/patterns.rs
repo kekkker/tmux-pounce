@@ -49,12 +49,31 @@ pub fn builtin(name: &str) -> Option<&'static str> {
         .map(|(_, p)| *p)
 }
 
+/// Inline option enabling duplicate group names (the crate has no builder flag).
+const DUPNAMES: &str = "(?J)";
+
 pub fn compile(pattern: &str) -> Result<Regex, pcre2::Error> {
     RegexBuilder::new()
         .utf(true)
         .ucp(true)
         .jit_if_available(true)
-        .build(&format!("(?J){pattern}"))
+        .build(&format!("{DUPNAMES}{pattern}"))
+}
+
+/// Checks a user pattern, with error offsets relative to what the user wrote.
+pub fn validate(pattern: &str) -> Result<(), String> {
+    compile(pattern).map(drop).map_err(|e| {
+        // Display is "PCRE2: error compiling pattern at offset N: message".
+        let text = e.to_string();
+        let message = text.splitn(3, ": ").nth(2).unwrap_or(&text);
+        match e.offset() {
+            Some(offset) => format!(
+                "invalid pattern at offset {}: {message}",
+                offset.saturating_sub(DUPNAMES.len())
+            ),
+            None => format!("invalid pattern: {message}"),
+        }
+    })
 }
 
 /// Compiles every pattern into a single alternation, earlier patterns win.
@@ -232,7 +251,11 @@ Changes not staged for commit:
     }
 
     #[test]
-    fn rejects_invalid_patterns() {
-        assert!(compile("(unclosed").is_err());
+    fn rejects_invalid_patterns_with_user_relative_offsets() {
+        assert_eq!(
+            validate("ab(cd"),
+            Err("invalid pattern at offset 5: missing closing parenthesis".into())
+        );
+        assert!(validate("(?<match>a)|(?<match>b)").is_ok());
     }
 }

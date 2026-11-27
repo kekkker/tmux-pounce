@@ -155,7 +155,7 @@ impl Config {
     /// the `@fingers-` prefix, e.g. `hint-style` or `pattern-0`.
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
         if let Some(pattern_name) = name.strip_prefix("pattern") {
-            patterns::compile(value).map_err(|e| e.to_string())?;
+            patterns::validate(value)?;
             let pattern_name = pattern_name
                 .strip_prefix(['-', '_'])
                 .filter(|_| !pattern_name.is_empty())

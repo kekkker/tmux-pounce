@@ -1,21 +1,39 @@
 # tmux-fingers (Rust)
 
 A Rust port of [Morantron/tmux-fingers](https://github.com/Morantron/tmux-fingers): copy pasting in tmux with vimium/vimperator-like hints.
+All credit for the idea and design goes to upstream, see [Credits](#credits).
 
 Press <kbd>prefix</kbd> + <kbd>F</kbd> and matches in the current pane (paths, URLs, SHAs, IPs, UUIDs, numbers, git status and diff output, kubernetes resources) get letter hints.
 Type a hint to copy the match.
 
 It is a drop-in replacement: same `@fingers-*` options, same CLI, same patterns (PCRE2, so `\K`, lookarounds and named groups keep working).
 
-## Why the port
+## How much faster
 
-Measured against the upstream 2.6.2 binary on the same machine:
+Measured with [`bench/compare.sh`](bench/compare.sh) against the official upstream 2.6.2 release binary, median of 50 runs, on an AMD Ryzen 7 7800X3D running Arch Linux and tmux 3.8:
 
-| | upstream | this port |
-| --- | --- | --- |
-| key press to hints on screen | 33 ms | 12 ms |
-| `load-config` (every tmux.conf reload) | 237 ms | 11 ms |
-| process startup (paid on every key press in fingers mode) | 18 ms | 0.7 ms |
+| | upstream (Crystal) | this port (Rust) | speedup |
+| --- | --- | --- | --- |
+| key press until hints are on screen | 30.3 ms | 12.4 ms | 2.4x |
+| `load-config`, on every tmux.conf reload | 277.0 ms | 16.5 ms | 16.8x |
+| process startup, on every key press in fingers mode | 17.7 ms | 0.3 ms | over 50x |
+| binary size | 3.4 MB | 1.0 MB | 3.4x smaller |
+
+The overhead of the measurement itself (spawning processes, `tmux run-shell`) is subtracted, so the numbers are the time spent in tmux-fingers and the tmux commands it runs.
+Startup is too small to measure precisely, between 0.2 and 0.3 ms over several runs.
+
+Where the time goes:
+
+* **Startup.** Every key press in fingers mode runs `tmux-fingers send-input` as a new process, and the upstream binary takes about 18 ms just to start.
+* **Fewer processes.** Upstream runs each tmux command through a shell, and binds the 92 fingers mode keys with 92 separate `sh` + `tmux` runs. The port calls tmux directly and binds all keys in one call.
+* **Hint generation.** Upstream caches Huffman hints on disk because its priority queue is slow. The port computes them in microseconds and needs no cache.
+
+To reproduce:
+
+```sh
+cargo build --release
+bench/compare.sh /path/to/upstream/tmux-fingers target/release/tmux-fingers 50
+```
 
 Building only needs a Rust toolchain, and `cargo install` works anywhere Rust does.
 
@@ -33,10 +51,22 @@ It also fixes a few upstream bugs:
 
 Requires tmux 3.0 or newer and a Rust toolchain.
 
-Clone the repo and source the plugin in `.tmux.conf`:
+With [TPM](https://github.com/tmux-plugins/tpm), add to `.tmux.conf` and press <kbd>prefix</kbd> + <kbd>I</kbd>:
 
 ```tmux
-run-shell ~/path/to/tmux-fingers-rs/tmux-fingers.tmux
+set -g @plugin 'kekkker/tmux-fingers-rs'
+```
+
+Or manually, clone the repo:
+
+```sh
+git clone https://github.com/kekkker/tmux-fingers-rs ~/.tmux/plugins/tmux-fingers-rs
+```
+
+And source it in `.tmux.conf`, after your `@fingers-*` options:
+
+```tmux
+run-shell ~/.tmux/plugins/tmux-fingers-rs/tmux-fingers.tmux
 ```
 
 The first time it builds itself with `cargo build --release` in the background, then loads.
@@ -46,7 +76,7 @@ Alternatively install the binary on your `PATH` with `cargo install --path .`, t
 
 ### Migrating from upstream
 
-Replace `set -g @plugin 'Morantron/tmux-fingers'` with the `run-shell` line above.
+Replace `set -g @plugin 'Morantron/tmux-fingers'` with `set -g @plugin 'kekkker/tmux-fingers-rs'`.
 All options and `#{@fingers-cli}` bindings keep working.
 
 ## Key shortcuts
@@ -124,7 +154,12 @@ They start private tmux servers (never touching your session) and type keys thro
 
 Logs go to `$XDG_STATE_HOME/tmux-fingers/fingers.log`, and `tmux-fingers info` prints the paths in use.
 
+## Credits
+
+This is a port of [tmux-fingers](https://github.com/Morantron/tmux-fingers) by [Jorge Morante](https://github.com/Morantron) and its contributors.
+The design, the hint algorithm, the built-in patterns, the options and their documentation all come from upstream, this project only reimplements them in Rust.
+If you like it, go star the original.
+
 ## License
 
-MIT, see [LICENSE](LICENSE).
-Based on tmux-fingers by Jorge Morante.
+MIT, same as upstream, see [LICENSE](LICENSE).

@@ -1,6 +1,8 @@
 //! Renders a single highlighted match with its hint.
 
 use crate::config::Config;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
 use crate::style::ANSI_RESET;
 
 pub struct MatchFormatter {
@@ -53,26 +55,44 @@ impl MatchFormatter {
         out
     }
 
-    /// The hint replaces the first (or last) chars of the highlighted text, so
-    /// the line keeps its length.
+    /// The hint covers the first (or last) cells of the highlighted text, so
+    /// the line keeps its width. When it only partly covers a wide char, that
+    /// char is dropped and the gap filled with spaces.
     fn format_hint(&self, hint: &str, highlight: &str, selected: bool) -> String {
-        let hint_len = hint.chars().count();
-        let highlight_len = highlight.chars().count();
         let (hint_style, highlight_style) = if selected {
             (&self.selected_hint_style, &self.selected_highlight_style)
         } else {
             (&self.hint_style, &self.highlight_style)
         };
         let reset = &self.reset;
+        let hint_width = hint.width();
 
         if self.hint_on_right {
-            let chopped = chars(highlight, 0, highlight_len.saturating_sub(hint_len));
-            format!("{reset}{highlight_style}{chopped}{reset}{hint_style}{hint}{reset}")
+            let (rest, covered) = split_cells(highlight.chars().rev(), hint_width);
+            let chopped: String = rest.chars().rev().collect();
+            let pad = " ".repeat(covered.saturating_sub(hint_width));
+            format!("{reset}{highlight_style}{chopped}{reset}{hint_style}{pad}{hint}{reset}")
         } else {
-            let chopped = chars(highlight, hint_len, usize::MAX);
-            format!("{reset}{hint_style}{hint}{reset}{highlight_style}{chopped}{reset}")
+            let (chopped, covered) = split_cells(highlight.chars(), hint_width);
+            let pad = " ".repeat(covered.saturating_sub(hint_width));
+            format!("{reset}{hint_style}{hint}{pad}{reset}{highlight_style}{chopped}{reset}")
         }
     }
+}
+
+/// Skips chars until at least `cells` columns are covered. Returns the
+/// remaining chars and the number of columns skipped.
+fn split_cells(chars: impl Iterator<Item = char>, cells: usize) -> (String, usize) {
+    let mut covered = 0;
+    let mut rest = String::new();
+    for c in chars {
+        if covered < cells {
+            covered += c.width().unwrap_or(1);
+        } else {
+            rest.push(c);
+        }
+    }
+    (rest, covered)
 }
 
 /// Substring by char indices, clamped to the string.
@@ -136,6 +156,22 @@ mod tests {
         assert_eq!(
             formatter(false).format("a", "yolo", false, Some((0, 3))),
             "#[reset]#[reset]#[hint]a#[reset]#[highlight]ol#[reset]#[backdrop]o#[backdrop]"
+        );
+    }
+
+    #[test]
+    fn keeps_the_width_when_the_hint_covers_wide_chars() {
+        assert_eq!(
+            formatter(false).format("a", "日本", false, None),
+            "#[reset]#[reset]#[hint]a #[reset]#[highlight]本#[reset]#[backdrop]"
+        );
+        assert_eq!(
+            formatter(true).format("a", "x日本", false, None),
+            "#[reset]#[reset]#[highlight]x日#[reset]#[hint] a#[reset]#[backdrop]"
+        );
+        assert_eq!(
+            formatter(false).format("as", "日本", false, None),
+            "#[reset]#[reset]#[hint]as#[reset]#[highlight]本#[reset]#[backdrop]"
         );
     }
 

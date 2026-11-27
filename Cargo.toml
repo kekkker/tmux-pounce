@@ -6,6 +6,7 @@ description = "Copy pasting in tmux with vimium/vimperator-like hints. A Rust po
 license = "MIT"
 
 [dependencies]
+pcre2 = "0.2.11"
 
 [profile.release]
 lto = true

@@ -160,7 +160,8 @@ impl Config {
                 .strip_prefix(['-', '_'])
                 .filter(|_| !pattern_name.is_empty())
                 .unwrap_or(name);
-            self.patterns.insert(pattern_name.to_owned(), value.to_owned());
+            self.patterns
+                .insert(pattern_name.to_owned(), value.to_owned());
             return Ok(());
         }
 
@@ -217,7 +218,10 @@ fn one_of(value: &str, possible: &[&str]) -> Result<String, String> {
     if possible.contains(&value) {
         Ok(value.to_owned())
     } else {
-        Err(format!("Invalid value '{value}'. Possible values are: {}", possible.join(", ")))
+        Err(format!(
+            "Invalid value '{value}'. Possible values are: {}",
+            possible.join(", ")
+        ))
     }
 }
 
@@ -245,7 +249,10 @@ mod tests {
     fn alphabet_skips_disallowed_chars() {
         let config = Config::default();
         assert_eq!(config.alphabet().concat(), "asdfwerzxvjkluopghtyb");
-        let config = Config { keyboard_layout: "colemak-homerow".into(), ..Config::default() };
+        let config = Config {
+            keyboard_layout: "colemak-homerow".into(),
+            ..Config::default()
+        };
         assert_eq!(config.alphabet().concat(), "arsteodh");
     }
 
@@ -284,19 +291,29 @@ mod tests {
         assert!(config.set("main-action", ":yolo:").is_err());
         assert!(config.set("enabled-builtin-patterns", "ip,url").is_ok());
         assert_eq!(
-            config.set("enabled-builtin-patterns", "ip,nope,nah").unwrap_err().split('.').next(),
+            config
+                .set("enabled-builtin-patterns", "ip,nope,nah")
+                .unwrap_err()
+                .split('.')
+                .next(),
             Some("Invalid value(s) 'nope,nah'")
         );
     }
 
     #[test]
     fn rejects_unknown_options() {
-        assert_eq!(Config::default().set("yolo", "1"), Err("Unknown option: yolo".into()));
+        assert_eq!(
+            Config::default().set("yolo", "1"),
+            Err("Unknown option: yolo".into())
+        );
     }
 
     #[test]
     fn custom_patterns_keep_their_names_and_precede_builtins() {
-        let mut config = Config { enabled_builtin_patterns: "ip,sha".into(), ..Config::default() };
+        let mut config = Config {
+            enabled_builtin_patterns: "ip,sha".into(),
+            ..Config::default()
+        };
         config.set("pattern-0", "yolo").unwrap();
         config.set("pattern-claude-quote", "▎ +\\S").unwrap();
         config.add_builtin_patterns();

@@ -8,10 +8,16 @@ use pcre2::bytes::{Regex, RegexBuilder};
 
 pub const BUILTIN_PATTERNS: &[(&str, &str)] = &[
     ("ip", r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"),
-    ("uuid", "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
+    (
+        "uuid",
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    ),
     ("sha", "[0-9a-f]{7,128}"),
     ("digit", "[0-9]{4,}"),
-    ("url", r#"((https?://|git@|git://|ssh://|ftp://|file:///)[^\s()"']+)"#),
+    (
+        "url",
+        r#"((https?://|git@|git://|ssh://|ftp://|file:///)[^\s()"']+)"#,
+    ),
     ("path", r"(([.\w\-~\$@]+)?(/[.\w\-@]+)+/?)"),
     ("hex", "(0x[0-9a-fA-F]+)"),
     (
@@ -25,13 +31,22 @@ pub const BUILTIN_PATTERNS: &[(&str, &str)] = &[
         "kubernetes-pod",
         "[a-z][a-z0-9-]*[a-z0-9]-[bcdfghjklmnpqrstvwxz2456789]{5,10}-[bcdfghjklmnpqrstvwxz2456789]{5}",
     ),
-    ("git-status", "(modified|deleted|deleted by us|new file): +(?<match>.+)"),
-    ("git-status-branch", "Your branch is up to date with '(?<match>.*)'."),
+    (
+        "git-status",
+        "(modified|deleted|deleted by us|new file): +(?<match>.+)",
+    ),
+    (
+        "git-status-branch",
+        "Your branch is up to date with '(?<match>.*)'.",
+    ),
     ("diff", r"(---|\+\+\+) [ab]/(?<match>.*)"),
 ];
 
 pub fn builtin(name: &str) -> Option<&'static str> {
-    BUILTIN_PATTERNS.iter().find(|(n, _)| *n == name).map(|(_, p)| *p)
+    BUILTIN_PATTERNS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, p)| *p)
 }
 
 pub fn compile(pattern: &str) -> Result<Regex, pcre2::Error> {
@@ -66,7 +81,11 @@ mod tests {
         re.captures_iter(input.as_bytes())
             .map(|caps| {
                 let caps = caps.unwrap();
-                let m = match_groups.iter().find_map(|&i| caps.get(i)).or(caps.get(0)).unwrap();
+                let m = match_groups
+                    .iter()
+                    .find_map(|&i| caps.get(i))
+                    .or(caps.get(0))
+                    .unwrap();
                 String::from_utf8(m.as_bytes().to_vec()).unwrap()
             })
             .collect()
@@ -86,36 +105,54 @@ mod tests {
       bar";
         assert_eq!(
             matches_for("uuid", input),
-            ["d6f4b4ac-4b78-4d79-96a1-eb9ab72f2c59", "7a8e24d1-5a81-4f5a-bc6a-9d7f9818a8c4"]
+            [
+                "d6f4b4ac-4b78-4d79-96a1-eb9ab72f2c59",
+                "7a8e24d1-5a81-4f5a-bc6a-9d7f9818a8c4"
+            ]
         );
     }
 
     #[test]
     fn sha() {
         let input = "foo\n fc4fea27210bc0d85b74f40866e12890e3788134\n fc4fea2\n bar";
-        assert_eq!(matches_for("sha", input), ["fc4fea27210bc0d85b74f40866e12890e3788134", "fc4fea2"]);
+        assert_eq!(
+            matches_for("sha", input),
+            ["fc4fea27210bc0d85b74f40866e12890e3788134", "fc4fea2"]
+        );
     }
 
     #[test]
     fn digit() {
-        assert_eq!(matches_for("digit", "foo\n 12345\n 67891011\n bar"), ["12345", "67891011"]);
+        assert_eq!(
+            matches_for("digit", "foo\n 12345\n 67891011\n bar"),
+            ["12345", "67891011"]
+        );
     }
 
     #[test]
     fn url() {
-        assert_eq!(matches_for("url", "foo\n https://geocities.com\n bar"), ["https://geocities.com"]);
+        assert_eq!(
+            matches_for("url", "foo\n https://geocities.com\n bar"),
+            ["https://geocities.com"]
+        );
     }
 
     #[test]
     fn path() {
         let input = "absolute paths /foo/bar/lol\n relative paths ./foo/bar/lol\n home paths ~/foo/bar/lol\n bar";
-        assert_eq!(matches_for("path", input), ["/foo/bar/lol", "./foo/bar/lol", "~/foo/bar/lol"]);
+        assert_eq!(
+            matches_for("path", input),
+            ["/foo/bar/lol", "./foo/bar/lol", "~/foo/bar/lol"]
+        );
     }
 
     #[test]
     fn hex() {
         let input = "hello 0xcafe\n 0xcaca\n 0xdeadbeef hehehe 0xCACA";
-        assert_eq!(matches_for("hex", input), ["0xcafe", "0xcaca", "0xdeadbeef", "0xCACA"]);
+        assert_eq!(
+            matches_for("hex", input),
+            ["0xcafe", "0xcaca", "0xdeadbeef", "0xCACA"]
+        );
     }
 
     #[test]
@@ -123,9 +160,15 @@ mod tests {
         let input = "deployment.apps/zookeeper created\npod/nginx-deployment-66b6c48dd5-7xb2r";
         assert_eq!(
             matches_for("kubernetes", input),
-            ["deployment.apps/zookeeper", "pod/nginx-deployment-66b6c48dd5-7xb2r"]
+            [
+                "deployment.apps/zookeeper",
+                "pod/nginx-deployment-66b6c48dd5-7xb2r"
+            ]
         );
-        assert_eq!(matches_for("kubernetes-pod", input), ["nginx-deployment-66b6c48dd5-7xb2r"]);
+        assert_eq!(
+            matches_for("kubernetes-pod", input),
+            ["nginx-deployment-66b6c48dd5-7xb2r"]
+        );
     }
 
     const GIT_STATUS: &str = "
@@ -152,7 +195,10 @@ Changes not staged for commit:
 
     #[test]
     fn git_status_branch() {
-        assert_eq!(matches_for("git-status-branch", GIT_STATUS), ["origin/crystal-rewrite"]);
+        assert_eq!(
+            matches_for("git-status-branch", GIT_STATUS),
+            ["origin/crystal-rewrite"]
+        );
     }
 
     #[test]
@@ -168,7 +214,11 @@ Changes not staged for commit:
     fn combined_patterns_allow_duplicate_match_groups() {
         let all: Vec<&str> = BUILTIN_PATTERNS.iter().map(|(_, p)| *p).collect();
         let re = compile_all(&all).unwrap();
-        let n = re.capture_names().iter().filter(|n| n.as_deref() == Some("match")).count();
+        let n = re
+            .capture_names()
+            .iter()
+            .filter(|n| n.as_deref() == Some("match"))
+            .count();
         assert_eq!(n, 3);
     }
 

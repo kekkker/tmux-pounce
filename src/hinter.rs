@@ -148,8 +148,12 @@ impl Hinter {
         }
         result.push_str(&line[last..]);
 
-        let tab_positions: Vec<usize> =
-            line.chars().enumerate().filter(|(_, c)| *c == '\t').map(|(i, _)| i).collect();
+        let tab_positions: Vec<usize> = line
+            .chars()
+            .enumerate()
+            .filter(|(_, c)| *c == '\t')
+            .map(|(i, _)| i)
+            .collect();
         let (result, tab_correction) = expand_tabs(&result, &tab_positions);
 
         let line_width: usize = line
@@ -174,7 +178,10 @@ impl Hinter {
         let text = &line[found.start..found.end];
         let captured = found.captured(line);
         let relative_offset = found.capture.map(|(start, _)| {
-            (line[found.start..start].chars().count(), captured.chars().count())
+            (
+                line[found.start..start].chars().count(),
+                captured.chars().count(),
+            )
         });
         let column = line[..found.start].chars().count() + relative_offset.map_or(0, |o| o.0);
 
@@ -188,7 +195,11 @@ impl Hinter {
 
         self.target_by_hint.insert(
             hint.clone(),
-            Target { text: captured.to_owned(), hint: hint.clone(), offset: (line_index, column) },
+            Target {
+                text: captured.to_owned(),
+                hint: hint.clone(),
+                offset: (line_index, column),
+            },
         );
         self.hint_by_text.insert(captured.to_owned(), hint.clone());
 
@@ -197,14 +208,16 @@ impl Hinter {
         }
 
         let selected = state.selected_hints.contains(&hint);
-        Ok(self.formatter.format(&hint, text, selected, relative_offset))
+        Ok(self
+            .formatter
+            .format(&hint, text, selected, relative_offset))
     }
 
     fn hint_for_text(&mut self, text: &str) -> Result<String, Error> {
-        if self.reuse_hints {
-            if let Some(hint) = self.hint_by_text.get(text) {
-                return Ok(hint.clone());
-            }
+        if self.reuse_hints
+            && let Some(hint) = self.hint_by_text.get(text)
+        {
+            return Ok(hint.clone());
         }
         self.hints.pop().ok_or(Error::TooManyMatches)
     }
@@ -224,7 +237,11 @@ impl Hinter {
                 .find_map(|&i| caps.get(i))
                 .map(|m| (m.start(), m.end()))
                 .filter(|&(start, end)| start >= whole.start() && end <= whole.end());
-            found.push(Found { start: whole.start(), end: whole.end(), capture });
+            found.push(Found {
+                start: whole.start(),
+                end: whole.end(),
+                capture,
+            });
         }
         found
     }
@@ -310,7 +327,11 @@ mod tests {
         let out = render(&mut h, &State::default());
         assert_eq!(
             out,
-            format!("foo ]][f]234] bar{}\nbaz ]][d]678]{}", " ".repeat(28), " ".repeat(32))
+            format!(
+                "foo ]][f]234] bar{}\nbaz ]][d]678]{}",
+                " ".repeat(28),
+                " ".repeat(32)
+            )
         );
         // Hints are popped from the end of the alphabet.
         assert_eq!(h.lookup("f").unwrap().text, "1234");
@@ -322,7 +343,10 @@ mod tests {
         let input = "  modified:   src/cli.cr\n  modified:   src/cli.cr\n  modified:   src/x.cr";
         let mut h = hinter(input, &[], true);
         render(&mut h, &State::default());
-        let texts: Vec<_> = ["f", "d"].iter().map(|k| h.lookup(k).unwrap().text.clone()).collect();
+        let texts: Vec<_> = ["f", "d"]
+            .iter()
+            .map(|k| h.lookup(k).unwrap().text.clone())
+            .collect();
         assert_eq!(texts, ["src/cli.cr", "src/x.cr"]);
         assert_eq!(h.target_by_hint.len(), 2);
     }
@@ -348,14 +372,25 @@ mod tests {
 
     #[test]
     fn hides_hints_not_matching_the_input_and_marks_selected() {
-        let input = (0..6).map(|i| format!("{i}{i}{i}{i}")).collect::<Vec<_>>().join("\n");
+        let input = (0..6)
+            .map(|i| format!("{i}{i}{i}{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let mut h = hinter(&input, &[], true);
         let all = render(&mut h, &State::default());
         // Longer hints go to the top, the bottom (closest to the prompt) gets single letters.
         let starts: Vec<&str> = all.lines().map(|l| &l[..6]).collect();
-        assert_eq!(starts, ["]][sd]", "]][ss]", "]][sa]", "]][f]3", "]][d]4", "]][a]5"], "{all}");
+        assert_eq!(
+            starts,
+            ["]][sd]", "]][ss]", "]][sa]", "]][f]3", "]][d]4", "]][a]5"],
+            "{all}"
+        );
 
-        let state = State { input: "s".into(), selected_hints: vec!["ss".into()], ..State::default() };
+        let state = State {
+            input: "s".into(),
+            selected_hints: vec!["ss".into()],
+            ..State::default()
+        };
         let filtered = render(&mut h, &state);
         let highlighted: Vec<&str> = filtered.lines().filter(|l| l.contains(']')).collect();
         assert_eq!(highlighted.len(), 3, "{filtered}");
@@ -375,7 +410,11 @@ mod tests {
         );
         render(&mut h, &State::default());
         // 6 unique matches but every two-letter hint is too long for "xN".
-        assert!(h.target_by_hint.values().all(|t| t.text.len() >= t.hint.len()));
+        assert!(
+            h.target_by_hint
+                .values()
+                .all(|t| t.text.len() >= t.hint.len())
+        );
     }
 
     #[test]

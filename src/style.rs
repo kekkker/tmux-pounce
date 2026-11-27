@@ -38,9 +38,11 @@ pub fn print(input: &str, reset_styles_after: bool) -> Result<String, InvalidFor
     let mut output = String::new();
 
     for style in input.split([' ', ',']).filter(|s| !s.is_empty()) {
-        let chunk = match style.strip_prefix("fg=").map(|c| ("fg", c)).or_else(|| {
-            style.strip_prefix("bg=").map(|c| ("bg", c))
-        }) {
+        let chunk = match style
+            .strip_prefix("fg=")
+            .map(|c| ("fg", c))
+            .or_else(|| style.strip_prefix("bg=").map(|c| ("bg", c)))
+        {
             Some((layer, color)) => parse_color(&mut applied, style, layer, color)?,
             None => parse_style(&mut applied, style)?,
         };
@@ -70,7 +72,12 @@ fn parse_color(
         .or_else(|| color.strip_prefix("color"))
         .filter(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
         .map(str::to_owned)
-        .or_else(|| COLORS.iter().position(|c| *c == color).map(|i| i.to_string()))
+        .or_else(|| {
+            COLORS
+                .iter()
+                .position(|c| *c == color)
+                .map(|i| i.to_string())
+        })
         .ok_or_else(|| InvalidFormat(format!("Invalid color definition: {style}")))?;
 
     let layer_code = if layer == "bg" { 48 } else { 38 };
@@ -124,7 +131,10 @@ mod tests {
 
     #[test]
     fn supports_numbered_colours_and_space_separators() {
-        assert_eq!(print("fg=colour123 bg=color4", false).unwrap(), "\x1b[38;5;123m\x1b[48;5;4m");
+        assert_eq!(
+            print("fg=colour123 bg=color4", false).unwrap(),
+            "\x1b[38;5;123m\x1b[48;5;4m"
+        );
     }
 
     #[test]

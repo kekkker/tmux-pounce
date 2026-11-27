@@ -42,12 +42,17 @@ pub fn generate_hints(alphabet: &[String], n: usize) -> Vec<String> {
     let arity = alphabet.len();
     let mut queue = PriorityQueue::default();
     for i in 0..n {
-        queue.push(Node { weight: -(i as i64), children: Vec::new() });
+        queue.push(Node {
+            weight: -(i as i64),
+            children: Vec::new(),
+        });
     }
 
     let mut n_branches = initial_number_of_branches(n, arity);
     while queue.len > 1 {
-        let children: Vec<Node> = (0..n_branches.min(queue.len)).filter_map(|_| queue.pop()).collect();
+        let children: Vec<Node> = (0..n_branches.min(queue.len))
+            .filter_map(|_| queue.pop())
+            .collect();
         let weight = children.iter().map(|c| c.weight).sum();
         queue.push(Node { weight, children });
         n_branches = arity;
@@ -102,7 +107,10 @@ mod tests {
 
     #[test]
     fn works_for_5() {
-        assert_eq!(generate_hints(&alphabet("asdf"), 5), ["s", "d", "f", "aa", "as"]);
+        assert_eq!(
+            generate_hints(&alphabet("asdf"), 5),
+            ["s", "d", "f", "aa", "as"]
+        );
     }
 
     #[test]
@@ -126,7 +134,12 @@ mod tests {
         sorted.sort();
         // In lexicographic order a prefix sorts right before its extensions.
         for pair in sorted.windows(2) {
-            assert!(!pair[1].starts_with(pair[0].as_str()), "{} prefixes {}", pair[0], pair[1]);
+            assert!(
+                !pair[1].starts_with(pair[0].as_str()),
+                "{} prefixes {}",
+                pair[0],
+                pair[1]
+            );
         }
     }
 }

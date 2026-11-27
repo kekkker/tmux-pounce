@@ -1,0 +1,126 @@
+//! `tmux-fingers load-config`: reads `@fingers-*` options, caches the config
+//! and sets up key bindings. Run by the plugin script when tmux.conf loads.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use crate::config::{Config, DISALLOWED_CHARS};
+use crate::dirs;
+use crate::tmux::Tmux;
+
+/// Options the plugin sets itself, not user configuration.
+const PRIVATE_OPTIONS: [&str; 1] = ["cli"];
+
+pub fn run() -> ExitCode {
+    let tmux = Tmux::new("");
+    let cli = std::env::current_exe().unwrap_or_else(|_| "tmux-fingers".into());
+
+    let mut config = Config::default();
+    let mut errors = Vec::new();
+    for (name, value) in fingers_options(&tmux) {
+        if let Err(message) = config.set(&name, &value) {
+            errors.push(format!("@fingers-{name}: {message}"));
+        }
+    }
+    if !errors.is_empty() {
+        println!("[tmux-fingers] Configuration errors:");
+        for error in errors {
+            println!("  - {error}");
+        }
+        return ExitCode::FAILURE;
+    }
+
+    config.add_builtin_patterns();
+    config.tmux_version = tmux
+        .exec(&["-V"])
+        .rsplit(' ')
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    if let Err(e) = config.save() {
+        println!("[tmux-fingers] Could not save config: {e}");
+        return ExitCode::FAILURE;
+    }
+
+    setup_bindings(&tmux, &config, &cli);
+    ExitCode::SUCCESS
+}
+
+/// `(name, value)` of every `@fingers-*` option, name without the prefix.
+fn fingers_options(tmux: &Tmux) -> Vec<(String, String)> {
+    tmux.exec(&["show-options", "-g"])
+        .lines()
+        .filter_map(|line| line.split(' ').next()?.strip_prefix("@fingers-"))
+        .filter(|name| !PRIVATE_OPTIONS.contains(name))
+        .map(|name| {
+            let value = tmux.exec(&["show-option", "-gv", &format!("@fingers-{name}")]);
+            (name.to_owned(), value)
+        })
+        .collect()
+}
+
+fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
+    let cli_sh = shell_quote(&cli.to_string_lossy());
+
+    if config.enable_bindings {
+        let log = shell_quote(&dirs::log_path().to_string_lossy());
+        for (key, mode) in [(&config.key, ""), (&config.jump_key, " --mode jump")] {
+            let cmd = format!("{cli_sh} start{mode} '#{{pane_id}}' >>{log} 2>&1");
+            tmux.exec(&["bind-key", key, "run-shell", "-b", &cmd]);
+        }
+    }
+
+    // All fingers mode bindings in one tmux invocation.
+    let mut args: Vec<String> = Vec::new();
+    let mut bind = |key: String, command: &str| {
+        if !args.is_empty() {
+            args.push(";".into());
+        }
+        let cmd = format!("{cli_sh} send-input {command}");
+        args.extend([
+            "bind-key".into(),
+            "-Tfingers".into(),
+            key,
+            "run-shell".into(),
+            "-b".into(),
+            cmd,
+        ]);
+    };
+    for c in ('a'..='z').filter(|c| !DISALLOWED_CHARS.contains(c)) {
+        bind(c.to_string(), &format!("hint:{c}:main"));
+        bind(
+            c.to_ascii_uppercase().to_string(),
+            &format!("hint:{c}:shift"),
+        );
+        bind(format!("C-{c}"), &format!("hint:{c}:ctrl"));
+        bind(format!("M-{c}"), &format!("hint:{c}:alt"));
+    }
+    for (key, command) in [
+        ("Space", "fzf"),
+        ("C-c", "exit"),
+        ("q", "exit"),
+        ("Escape", "exit"),
+        ("?", "toggle-help"),
+        ("Enter", "noop"),
+        ("Tab", "toggle-multi-mode"),
+        ("Any", "noop"),
+    ] {
+        bind(key.to_owned(), command);
+    }
+    tmux.exec(&args);
+
+    tmux.set_global_option("@fingers-cli", &cli.to_string_lossy());
+}
+
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shell_quotes() {
+        assert_eq!(super::shell_quote("/a b/c"), "'/a b/c'");
+        assert_eq!(super::shell_quote("it's"), r"'it'\''s'");
+    }
+}

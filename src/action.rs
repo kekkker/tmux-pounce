@@ -30,7 +30,7 @@ pub struct ActionRunner<'a> {
     pub config: &'a Config,
     pub tmux: &'a Tmux,
     pub overrides: &'a Overrides,
-    /// Pane that was active when fingers started, where pastes go.
+    /// Pane that was active when pounce started, where pastes go.
     pub original_pane: &'a Pane,
     /// Pane whose contents were hinted.
     pub target_pane: &'a Pane,
@@ -87,7 +87,7 @@ impl ActionRunner<'_> {
             selection.text.to_owned()
         };
         // Dropping stdin closes it, so the action sees EOF. It keeps running
-        // on its own after fingers exits.
+        // on its own after pounce exits.
         child
             .stdin
             .take()

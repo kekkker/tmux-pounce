@@ -7,13 +7,13 @@ use std::env;
 use std::io;
 use std::path::PathBuf;
 
-/// `$XDG_STATE_HOME/tmux-fingers`
+/// `$XDG_STATE_HOME/tmux-pounce`
 pub fn app_state() -> PathBuf {
     let base = env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .unwrap_or_else(|| home().join(".local/state"));
-    base.join("tmux-fingers")
+    base.join("tmux-pounce")
 }
 
 pub fn home() -> PathBuf {
@@ -34,7 +34,7 @@ pub fn root() -> PathBuf {
 }
 
 pub fn log_path() -> PathBuf {
-    app_state().join("fingers.log")
+    app_state().join("pounce.log")
 }
 
 pub fn config_path() -> PathBuf {
@@ -42,7 +42,7 @@ pub fn config_path() -> PathBuf {
 }
 
 pub fn socket_path() -> PathBuf {
-    root().join("fingers.sock")
+    root().join("pounce.sock")
 }
 
 pub fn ensure() -> io::Result<()> {

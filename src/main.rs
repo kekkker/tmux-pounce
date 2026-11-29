@@ -21,7 +21,7 @@ use action::Overrides;
 
 #[derive(Parser)]
 #[command(
-    name = "tmux-fingers",
+    name = "tmux-pounce",
     version,
     about = "Copy pasting in tmux with letter hints"
 )]
@@ -59,7 +59,7 @@ enum Command {
         #[arg(long)]
         shift_action: Option<String>,
     },
-    /// Read @fingers-* options and set up key bindings
+    /// Read @pounce-* options and set up key bindings
     LoadConfig,
     /// Deliver a key press to a running `start`
     #[command(hide = true)]
@@ -80,7 +80,7 @@ fn main() -> ExitCode {
 
     if let Err(e) = dirs::ensure() {
         eprintln!(
-            "tmux-fingers: could not create {}: {e}",
+            "tmux-pounce: could not create {}: {e}",
             dirs::root().display()
         );
         return ExitCode::FAILURE;

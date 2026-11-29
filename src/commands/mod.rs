@@ -6,7 +6,7 @@ use crate::tmux::Tmux;
 
 pub fn info() {
     let rows = [
-        ("tmux-fingers", env!("CARGO_PKG_VERSION").to_owned()),
+        ("tmux-pounce", env!("CARGO_PKG_VERSION").to_owned()),
         ("xdg-root-folder", dirs::root().display().to_string()),
         ("log-path", dirs::log_path().display().to_string()),
         ("tmux-version", Tmux::new("").exec(&["-V"])),

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Compares two tmux-fingers binaries on a private tmux server.
+# Compares two binaries on a private tmux server, typically upstream
+# tmux-fingers (OLD) against tmux-pounce (NEW).
 #
 #   bench/compare.sh OLD_BINARY NEW_BINARY [RUNS]
 #
 # Reports the median of RUNS (default 30) for:
 #   hints     time from `start` until the hints are on screen (benchmark mode)
 #   config    one `load-config`, run on every tmux.conf reload
-#   startup   one process start, paid on every key press in fingers mode
+#   startup   one process start, paid on every key press in pounce mode
 set -euo pipefail
 
 OLD=$(realpath "$1")
 NEW=$(realpath "$2")
 RUNS=${3:-30}
-SOCKET="fingers-bench-$$"
+SOCKET="pounce-bench-$$"
 STATE=$(mktemp -d)
 FIXTURE="$STATE/fixture.txt"
 
@@ -34,8 +35,11 @@ done >"$FIXTURE"
 
 tmux_ -f /dev/null new-session -d -x 120 -y 30
 tmux_ set-environment -g XDG_STATE_HOME "$STATE"
-tmux_ set -g @fingers-use-system-clipboard 0
-tmux_ set -g @fingers-benchmark-mode 1
+# Options for both, upstream reads @fingers-*.
+for prefix in fingers pounce; do
+  tmux_ set -g "@$prefix-use-system-clipboard" 0
+  tmux_ set -g "@$prefix-benchmark-mode" 1
+done
 
 now_us() { echo $(($(date +%s%N) / 1000)); }
 
@@ -67,7 +71,7 @@ measure() {
 }
 
 # Overhead of the measurement itself (run-shell, spawning a process, the
-# timer), subtracted so only tmux-fingers' own time remains.
+# timer), subtracted so only the binaries' own time remains.
 overhead() {
   for _ in $(seq "$RUNS"); do
     start=$(now_us)

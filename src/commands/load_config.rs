@@ -1,4 +1,4 @@
-//! `tmux-fingers load-config`: reads `@fingers-*` options, caches the config
+//! `tmux-pounce load-config`: reads `@pounce-*` options, caches the config
 //! and sets up key bindings. Run by the plugin script when tmux.conf loads.
 
 use std::path::Path;
@@ -17,17 +17,17 @@ const SEEK_INPUT: &str = "seek-input";
 
 pub fn run() -> ExitCode {
     let tmux = Tmux::new("");
-    let cli = std::env::current_exe().unwrap_or_else(|_| "tmux-fingers".into());
+    let cli = std::env::current_exe().unwrap_or_else(|_| "tmux-pounce".into());
 
     let mut config = Config::default();
     let mut errors = Vec::new();
-    for (name, value) in fingers_options(&tmux) {
+    for (name, value) in pounce_options(&tmux) {
         if let Err(message) = config.set(&name, &value) {
-            errors.push(format!("@fingers-{name}: {message}"));
+            errors.push(format!("@pounce-{name}: {message}"));
         }
     }
     if !errors.is_empty() {
-        println!("[tmux-fingers] Configuration errors:");
+        println!("[tmux-pounce] Configuration errors:");
         for error in errors {
             println!("  - {error}");
         }
@@ -42,7 +42,7 @@ pub fn run() -> ExitCode {
         .unwrap_or_default()
         .to_owned();
     if let Err(e) = config.save() {
-        println!("[tmux-fingers] Could not save config: {e}");
+        println!("[tmux-pounce] Could not save config: {e}");
         return ExitCode::FAILURE;
     }
 
@@ -50,14 +50,14 @@ pub fn run() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `(name, value)` of every `@fingers-*` option, name without the prefix.
-fn fingers_options(tmux: &Tmux) -> Vec<(String, String)> {
+/// `(name, value)` of every `@pounce-*` option, name without the prefix.
+fn pounce_options(tmux: &Tmux) -> Vec<(String, String)> {
     tmux.exec(&["show-options", "-g"])
         .lines()
-        .filter_map(|line| line.split(' ').next()?.strip_prefix("@fingers-"))
+        .filter_map(|line| line.split(' ').next()?.strip_prefix("@pounce-"))
         .filter(|name| !PRIVATE_OPTIONS.contains(name))
         .map(|name| {
-            let value = tmux.exec(&["show-option", "-gv", &format!("@fingers-{name}")]);
+            let value = tmux.exec(&["show-option", "-gv", &format!("@pounce-{name}")]);
             (name.to_owned(), value)
         })
         .collect()
@@ -78,8 +78,8 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
     if !config.seek_key.is_empty() {
         let log = shell_quote(&dirs::log_path().to_string_lossy());
         let prompt = format!(
-            "set-option -g @fingers-{SEEK_INPUT} \"%%%\" ; \
-             run-shell -b \"{cli_sh} start --seek #{{q:@fingers-{SEEK_INPUT}}} '#{{pane_id}}' >>{log} 2>&1\""
+            "set-option -g @pounce-{SEEK_INPUT} \"%%%\" ; \
+             run-shell -b \"{cli_sh} start --seek #{{q:@pounce-{SEEK_INPUT}}} '#{{pane_id}}' >>{log} 2>&1\""
         );
         let copy_table = match tmux.exec(&["show-options", "-gwv", "mode-keys"]).as_str() {
             "vi" => "copy-mode-vi",
@@ -102,7 +102,7 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
         }
     }
 
-    // All fingers mode bindings in one tmux invocation.
+    // All pounce mode bindings in one tmux invocation.
     let mut args: Vec<String> = Vec::new();
     let mut bind = |key: String, command: &str| {
         if !args.is_empty() {
@@ -111,7 +111,7 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
         let cmd = format!("{cli_sh} send-input {command}");
         args.extend([
             "bind-key".into(),
-            "-Tfingers".into(),
+            "-Tpounce".into(),
             key,
             "run-shell".into(),
             "-b".into(),
@@ -141,7 +141,7 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
     }
     tmux.exec(&args);
 
-    tmux.set_global_option("@fingers-cli", &cli.to_string_lossy());
+    tmux.set_global_option("@pounce-cli", &cli.to_string_lossy());
 }
 
 fn shell_quote(s: &str) -> String {

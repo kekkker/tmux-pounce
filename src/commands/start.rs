@@ -1,9 +1,9 @@
-//! `tmux-fingers start <pane>`: shows hints over a pane and acts on the
+//! `tmux-pounce start <pane>`: shows hints over a pane and acts on the
 //! selected match.
 //!
 //! A hidden window running `cat` is created, the hints are printed to its tty,
 //! and its pane is swapped with the target pane. Key presses arrive through
-//! the `fingers` key table, whose bindings call `send-input`.
+//! the `pounce` key table, whose bindings call `send-input`.
 
 use std::fs::{File, OpenOptions};
 
@@ -54,7 +54,7 @@ pub fn run(args: Args) {
     let regex = match regex {
         Ok(regex) => regex,
         Err(e) => {
-            tmux.display_message(&format!("[tmux-fingers] error: {e}"), 5000);
+            tmux.display_message(&format!("[tmux-pounce] error: {e}"), 5000);
             return;
         }
     };
@@ -79,12 +79,12 @@ pub fn run(args: Args) {
     );
     // A seek for a character that isn't on screen has nothing to pick.
     if let Some(text) = args.seek.as_deref().filter(|_| hinter.is_empty()) {
-        tmux.display_message(&format!("[tmux-fingers] no {text} on screen"), 1000);
+        tmux.display_message(&format!("[tmux-pounce] no {text} on screen"), 1000);
         return;
     }
 
-    let Some(window) = tmux.create_window("[fingers]", "cat") else {
-        log::error("could not create the fingers window");
+    let Some(window) = tmux.create_window("[pounce]", "cat") else {
+        log::error("could not create the pounce window");
         return;
     };
     let tty = match OpenOptions::new().write(true).open(&window.pane_tty) {
@@ -98,7 +98,7 @@ pub fn run(args: Args) {
 
     let mut view = View::new(hinter, tty, args.jump);
 
-    // The fingers window must match the target pane's size, otherwise wrapped
+    // The pounce window must match the target pane's size, otherwise wrapped
     // and wide lines jump around when the panes are swapped.
     if needs_resize {
         tmux.resize_window(&window.window_id, target.pane_width, target.pane_height);
@@ -159,7 +159,7 @@ fn pattern_list<'a>(
             Ok(list) => Some(list),
             Err(unknown) => {
                 tmux.display_message(
-                    &format!("[tmux-fingers] error: Unknown pattern {unknown}"),
+                    &format!("[tmux-pounce] error: Unknown pattern {unknown}"),
                     5000,
                 );
                 None
@@ -222,7 +222,7 @@ fn handle_input(tmux: &Tmux, view: &mut View<File>) {
         }
     };
     tmux.disable_prefix();
-    tmux.set_key_table("fingers");
+    tmux.set_key_table("pounce");
 
     while !view.state.exiting {
         match socket.next_message() {
@@ -254,7 +254,7 @@ fn process_result(runner: &ActionRunner, view: &View<File>, target: &Pane) {
         }
         Err(e) => {
             log::error(format!("error processing result: {e}"));
-            let msg = format!("#[bg=red,fg=white,bold][tmux-fingers]#[bg=red,fg=black,nobold] {e}");
+            let msg = format!("#[bg=red,fg=white,bold][tmux-pounce]#[bg=red,fg=black,nobold] {e}");
             let width = target.pane_width * 2;
             runner.tmux.display_message(&format!("{msg:<width$}"), 3000);
         }

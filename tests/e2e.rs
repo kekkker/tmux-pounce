@@ -1,7 +1,7 @@
-//! End-to-end tests driving tmux-fingers the way a user does.
+//! End-to-end tests driving tmux-pounce the way a user does.
 //!
 //! An "outer" tmux server hosts a pane running a client attached to an
-//! "inner" server configured with tmux-fingers. Keys sent to the outer pane
+//! "inner" server configured with tmux-pounce. Keys sent to the outer pane
 //! reach the inner client, so they go through real tmux key bindings.
 //! Both servers use private sockets and are killed when the test ends.
 
@@ -37,12 +37,12 @@ impl Harness {
             format!(
                 "set -g default-terminal tmux-256color\n\
                  set -g status off\n\
-                 set -g @fingers-use-system-clipboard 0\n\
-                 set -g @fingers-ctrl-action 'true'\n\
-                 set -g @fingers-alt-action 'true'\n\
+                 set -g @pounce-use-system-clipboard 0\n\
+                 set -g @pounce-ctrl-action 'true'\n\
+                 set -g @pounce-alt-action 'true'\n\
                  {extra_conf}\n\
                  run-shell '{} load-config'\n",
-                env!("CARGO_BIN_EXE_tmux-fingers")
+                env!("CARGO_BIN_EXE_tmux-pounce")
             ),
         )
         .unwrap();
@@ -115,7 +115,7 @@ impl Harness {
         let start = Instant::now();
         while !condition() {
             if start.elapsed() > Duration::from_secs(5) {
-                let log = std::fs::read_to_string(self.dir.join("tmux-fingers/fingers.log"));
+                let log = std::fs::read_to_string(self.dir.join("tmux-pounce/pounce.log"));
                 panic!(
                     "timed out waiting for {what}\nscreen:\n{}\nlog: {log:?}",
                     self.screen()
@@ -125,14 +125,14 @@ impl Harness {
         }
     }
 
-    fn enter_fingers_mode(&self, keys: &[&str]) {
+    fn enter_pounce_mode(&self, keys: &[&str]) {
         self.keys(keys);
-        self.wait_for("fingers mode", || self.key_table() == "fingers");
+        self.wait_for("pounce mode", || self.key_table() == "pounce");
     }
 
-    /// Waits until fingers has exited and cleaned up after itself.
+    /// Waits until pounce has exited and cleaned up after itself.
     fn wait_for_exit(&self) {
-        self.wait_for("fingers to exit", || {
+        self.wait_for("pounce to exit", || {
             self.key_table() == "root"
                 && self.inner(&["list-windows"]).lines().count() == 1
                 && self.inner(&["show-options", "-gv", "prefix"]) == "C-b"
@@ -165,7 +165,7 @@ impl Drop for Harness {
 #[test]
 fn shows_hints_over_matches() {
     let h = Harness::new("hints", "");
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     // Five matches, the alphabet's last letters go top to bottom.
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
@@ -188,7 +188,7 @@ fn shows_hints_over_matches() {
 #[test]
 fn copies_the_selected_match() {
     let h = Harness::new("copy", "");
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     h.keys(&["t"]);
     h.wait_for_exit();
     assert_eq!(h.buffer(), "/usr/local/bin");
@@ -197,7 +197,7 @@ fn copies_the_selected_match() {
 #[test]
 fn copies_only_the_match_group() {
     let h = Harness::new("group", "");
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     h.keys(&["h"]);
     h.wait_for_exit();
     assert_eq!(h.buffer(), "src/main.rs");
@@ -206,7 +206,7 @@ fn copies_only_the_match_group() {
 #[test]
 fn multi_mode_copies_several_matches() {
     let h = Harness::new("multi", "");
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     // Each key press is delivered by its own process, so give every key time
     // to land before the next one, like a human would.
     h.keys(&["Tab"]);
@@ -232,7 +232,7 @@ fn multi_mode_copies_several_matches() {
 #[test]
 fn shift_pastes_into_the_pane() {
     let h = Harness::new("paste", "");
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     h.keys(&["G"]);
     h.wait_for_exit();
     h.wait_for("pasted text", || {
@@ -243,7 +243,7 @@ fn shift_pastes_into_the_pane() {
 #[test]
 fn jump_mode_moves_the_cursor_to_the_match() {
     let h = Harness::new("jump", "");
-    h.enter_fingers_mode(&["C-b", "J"]);
+    h.enter_pounce_mode(&["C-b", "J"]);
     h.keys(&["t"]);
     h.wait_for_exit();
     let cursor = h.inner(&[
@@ -254,7 +254,7 @@ fn jump_mode_moves_the_cursor_to_the_match() {
     assert_eq!(cursor, "1 33,1");
 }
 
-const SEEK_CONF: &str = "set -g mode-keys vi\nset -g @fingers-seek-key s";
+const SEEK_CONF: &str = "set -g mode-keys vi\nset -g @pounce-seek-key s";
 
 /// Hint drawn at `(line, column)` of the screen.
 fn hint_at(screen: &str, line: usize, column: usize) -> String {
@@ -267,7 +267,7 @@ fn seek_jumps_to_a_typed_character() {
     let h = Harness::new("seek", SEEK_CONF);
     h.keys(&["C-b", "s"]);
     h.wait_for("seek prompt", || h.screen().contains("seek:"));
-    h.enter_fingers_mode(&["/"]);
+    h.enter_pounce_mode(&["/"]);
     // Every slash is hinted, nothing else is.
     let screen = h.screen();
     let lines: Vec<&str> = screen.lines().collect();
@@ -300,7 +300,7 @@ fn seek_works_in_copy_mode_and_matches_literally() {
     h.keys(&["s"]);
     h.wait_for("seek prompt", || h.screen().contains("seek:"));
     // A regex metacharacter, only actual dots get hints.
-    h.enter_fingers_mode(&["."]);
+    h.enter_pounce_mode(&["."]);
     let screen = h.screen();
     let ip: Vec<char> = screen.lines().nth(3).unwrap().chars().collect();
     assert_eq!(ip[..3], ['1', '9', '2'], "{screen}");
@@ -327,11 +327,11 @@ fn seek_works_in_copy_mode_and_matches_literally() {
 fn seek_with_more_matches_than_hint_letters() {
     // 11 spaces and 9 letters: the first spaces get two letter hints, which
     // cover the char after them.
-    let conf = format!("{SEEK_CONF}\nset -g @fingers-keyboard-layout qwerty-homerow");
+    let conf = format!("{SEEK_CONF}\nset -g @pounce-keyboard-layout qwerty-homerow");
     let h = Harness::new("seek-many", &conf);
     h.keys(&["C-b", "s"]);
     h.wait_for("seek prompt", || h.screen().contains("seek:"));
-    h.enter_fingers_mode(&["Space"]);
+    h.enter_pounce_mode(&["Space"]);
     let screen = h.screen();
     let first: Vec<char> = screen.lines().next().unwrap().chars().collect();
     let hint: String = first[6..8].iter().collect();
@@ -369,12 +369,12 @@ fn custom_patterns_and_actions() {
         .join(format!("action-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&out);
     let conf = format!(
-        "set -g @fingers-pattern-up '(?<match>\\S+) is up'\n\
-         set -g @fingers-main-action 'sh -c \"echo $MODIFIER $HINT $(cat) > {}\"'",
+        "set -g @pounce-pattern-up '(?<match>\\S+) is up'\n\
+         set -g @pounce-main-action 'sh -c \"echo $MODIFIER $HINT $(cat) > {}\"'",
         out.display()
     );
     let h = Harness::new("custom", &conf);
-    h.enter_fingers_mode(&["C-b", "F"]);
+    h.enter_pounce_mode(&["C-b", "F"]);
     h.keys(&["g"]);
     h.wait_for_exit();
     h.wait_for("action output", || out.exists());
@@ -389,7 +389,7 @@ fn custom_patterns_and_actions() {
 fn exit_keys_restore_tmux_state() {
     let h = Harness::new("exit", "");
     for exit_key in ["q", "Escape", "C-c"] {
-        h.enter_fingers_mode(&["C-b", "F"]);
+        h.enter_pounce_mode(&["C-b", "F"]);
         assert_eq!(h.inner(&["show-options", "-gv", "prefix"]), "None");
         h.keys(&[exit_key]);
         h.wait_for_exit();
@@ -400,9 +400,9 @@ fn exit_keys_restore_tmux_state() {
 #[test]
 fn reports_configuration_errors() {
     let h = Harness::new("errors", "");
-    h.inner(&["set", "-g", "@fingers-hint-style", "fg=pink"]);
-    h.inner(&["set", "-g", "@fingers-pattern-x", "a(b"]);
-    let out = Command::new(env!("CARGO_BIN_EXE_tmux-fingers"))
+    h.inner(&["set", "-g", "@pounce-hint-style", "fg=pink"]);
+    h.inner(&["set", "-g", "@pounce-pattern-x", "a(b"]);
+    let out = Command::new(env!("CARGO_BIN_EXE_tmux-pounce"))
         .arg("load-config")
         .env(
             "TMUX",
@@ -414,8 +414,8 @@ fn reports_configuration_errors() {
     assert!(!out.status.success());
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "[tmux-fingers] Configuration errors:\n\
-         \x20 - @fingers-hint-style: Invalid style format 'Invalid color definition: fg=pink'\n\
-         \x20 - @fingers-pattern-x: invalid pattern at offset 3: missing closing parenthesis\n"
+        "[tmux-pounce] Configuration errors:\n\
+         \x20 - @pounce-hint-style: Invalid style format 'Invalid color definition: fg=pink'\n\
+         \x20 - @pounce-pattern-x: invalid pattern at offset 3: missing closing parenthesis\n"
     );
 }

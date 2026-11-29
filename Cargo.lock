@@ -334,7 +334,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tmux-fingers"
+name = "tmux-pounce"
 version = "0.1.0"
 dependencies = [
  "clap",

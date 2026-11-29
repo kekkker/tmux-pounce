@@ -1,4 +1,4 @@
-//! Configuration, read from `@fingers-*` tmux options by `load-config` and
+//! Configuration, read from `@pounce-*` tmux options by `load-config` and
 //! cached as JSON for `start`.
 
 use std::fs;
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{dirs, patterns, style};
 
-/// Letters reserved for fingers mode itself, never used in hints.
+/// Letters reserved for pounce mode itself, never used in hints.
 pub const DISALLOWED_CHARS: &[char] = &['c', 'i', 'm', 'q', 'n'];
 
 pub const COPY_ACTION: &str = ":copy:";
@@ -155,7 +155,7 @@ impl Config {
     }
 
     /// Validates and applies one option. `name` is the tmux option name without
-    /// the `@fingers-` prefix, e.g. `hint-style` or `pattern-0`.
+    /// the `@pounce-` prefix, e.g. `hint-style` or `pattern-0`.
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
         if let Some(pattern_name) = name.strip_prefix("pattern") {
             patterns::validate(value)?;

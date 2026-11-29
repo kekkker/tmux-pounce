@@ -1,4 +1,4 @@
-//! Fingers mode UI: renders hints into the fingers pane and reacts to input.
+//! Pounce mode UI: renders hints into the pounce pane and reacts to input.
 
 use std::io::Write;
 

@@ -1,4 +1,4 @@
-//! Minimal append-only log at `$XDG_STATE_HOME/tmux-fingers/fingers.log`.
+//! Minimal append-only log at `$XDG_STATE_HOME/tmux-pounce/pounce.log`.
 
 use std::fmt::Display;
 use std::fs::OpenOptions;

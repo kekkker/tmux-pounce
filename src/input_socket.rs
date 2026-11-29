@@ -44,9 +44,9 @@ mod tests {
 
     #[test]
     fn delivers_messages_in_order() {
-        let dir = std::env::temp_dir().join(format!("fingers-socket-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("pounce-socket-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("fingers.sock");
+        let path = dir.join("pounce.sock");
         let socket = InputSocket::bind(&path).unwrap();
 
         send_message(&path, "hint:a:main").unwrap();

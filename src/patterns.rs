@@ -76,6 +76,19 @@ pub fn validate(pattern: &str) -> Result<(), String> {
     })
 }
 
+/// Pattern matching `text` literally.
+pub fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        // A backslash before ASCII punctuation always means the character itself.
+        if c.is_ascii_punctuation() {
+            escaped.push('\\');
+        }
+        escaped.push(c);
+    }
+    escaped
+}
+
 /// Compiles every pattern into a single alternation, earlier patterns win.
 pub fn compile_all<S: AsRef<str>>(patterns: &[S]) -> Result<Regex, pcre2::Error> {
     let joined: Vec<&str> = patterns.iter().map(AsRef::as_ref).collect();
@@ -108,6 +121,16 @@ mod tests {
                 String::from_utf8(m.as_bytes().to_vec()).unwrap()
             })
             .collect()
+    }
+
+    #[test]
+    fn escape_matches_literally() {
+        let text = r#"a.b*c(d)[e]{f}|g^h$i+j?k\l/m'n"o#p õ🍺"#;
+        let re = compile(&escape(text)).unwrap();
+        let haystack = format!("x{text}x");
+        let m = re.find(haystack.as_bytes()).unwrap().unwrap();
+        assert_eq!(m.as_bytes(), text.as_bytes());
+        assert!(!compile(&escape(".")).unwrap().is_match(b"x").unwrap());
     }
 
     #[test]

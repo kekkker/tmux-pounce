@@ -112,7 +112,7 @@ mod tests {
             patterns::compile_all(&["[0-9]{4}"]).unwrap(),
             "asdf".chars().map(String::from).collect(),
             formatter,
-            !jump,
+            jump,
         );
         let mut view = View::new(hinter, Vec::new(), jump);
         view.render();

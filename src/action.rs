@@ -39,15 +39,16 @@ pub struct ActionRunner<'a> {
 
 impl ActionRunner<'_> {
     pub fn run(&self, selection: &Selection) -> io::Result<()> {
-        self.tmux
-            .set_buffer(selection.text, self.config.use_system_clipboard)?;
-
+        // Jumping only moves the cursor, the clipboard is left alone.
         if self.jump {
             if let Some(offset) = selection.offset {
                 self.jump_to(offset);
             }
             return Ok(());
         }
+
+        self.tmux
+            .set_buffer(selection.text, self.config.use_system_clipboard)?;
 
         let action = self.action(selection.modifier);
         let argv = match action {

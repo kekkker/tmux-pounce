@@ -47,6 +47,8 @@ pub const ALPHABETS: &[(&str, &str)] = &[
 pub struct Config {
     pub key: String,
     pub jump_key: String,
+    /// Key starting seek mode, after prefix and in copy mode. Empty: unbound.
+    pub seek_key: String,
     pub use_system_clipboard: bool,
     pub enable_bindings: bool,
     pub benchmark_mode: bool,
@@ -79,6 +81,7 @@ impl Default for Config {
         Config {
             key: "F".into(),
             jump_key: "J".into(),
+            seek_key: String::new(),
             use_system_clipboard: true,
             enable_bindings: true,
             benchmark_mode: false,
@@ -170,6 +173,7 @@ impl Config {
         match normalize(name).as_str() {
             "key" => self.key = value.to_owned(),
             "jump_key" => self.jump_key = value.to_owned(),
+            "seek_key" => self.seek_key = value.to_owned(),
             "use_system_clipboard" => self.use_system_clipboard = parse_bool(),
             "enable_bindings" => self.enable_bindings = parse_bool(),
             "benchmark_mode" => self.benchmark_mode = parse_bool(),

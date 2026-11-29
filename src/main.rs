@@ -42,6 +42,10 @@ enum Command {
         /// Comma separated list of pattern names
         #[arg(long)]
         patterns: Option<String>,
+        /// Jump to every occurrence of this text instead of pattern matches
+        /// (implies --mode jump)
+        #[arg(long, conflicts_with = "patterns", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        seek: Option<String>,
         /// Command to which the output will be piped
         #[arg(long)]
         main_action: Option<String>,
@@ -87,6 +91,7 @@ fn main() -> ExitCode {
             pane_id,
             mode,
             patterns,
+            seek,
             main_action,
             ctrl_action,
             alt_action,
@@ -94,8 +99,9 @@ fn main() -> ExitCode {
         } => {
             commands::start::run(commands::start::Args {
                 pane: pane_id,
-                jump: mode == "jump",
+                jump: mode == "jump" || seek.is_some(),
                 patterns,
+                seek,
                 overrides: Overrides {
                     main: main_action,
                     ctrl: ctrl_action,

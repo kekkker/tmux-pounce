@@ -46,6 +46,12 @@ It also fixes a few upstream bugs:
 * Jump mode with a target like `{left}` jumps in the targeted pane.
 * tmux state (prefix, key table, panes) is always restored, even when something fails mid-way.
 * tmux commands are passed as argument vectors, never through a shell, so values with quotes or spaces are safe.
+* Jump mode only moves the cursor, it no longer overwrites the clipboard with the match.
+
+It also adds a seek mode, like the bidirectional `f` motion of [vim-easymotion](https://github.com/easymotion/vim-easymotion): type a character and every occurrence of it on screen gets a hint that moves the copy mode cursor there.
+Enable it with `@fingers-seek-key`, see [Configuration](#configuration).
+When a hint is longer than its match, it covers the characters after it.
+When two matches are too close for that, only the first letter shows, and typing it reveals the rest.
 
 ## Installation
 
@@ -100,6 +106,7 @@ Source `.tmux.conf` again for changes to take effect.
 | --- | --- | --- |
 | `@fingers-key` | `F` | Key (after prefix) to start fingers mode. |
 | `@fingers-jump-key` | `J` | Key (after prefix) to start jump mode, which moves the cursor to the selected match in copy mode. |
+| `@fingers-seek-key` | | Key to start seek mode, after prefix and in copy mode. Prompts for a character, hints every occurrence on screen and moves the copy mode cursor to the selected one. Unbound by default, and bound even with `@fingers-enable-bindings` set to `0`. |
 | `@fingers-pattern-<name>` | | Extra PCRE2 pattern. Use a `(?<match>...)` group to only highlight and copy part of the match. |
 | `@fingers-main-action` | `:copy:` | Action for plain hints. |
 | `@fingers-ctrl-action` | `:open:` | Action when holding <kbd>Ctrl</kbd>. |
@@ -141,7 +148,7 @@ bind e run -b "#{@fingers-cli} start #{pane_id} --patterns path --main-action 'x
 bind -n M-h run -b "#{@fingers-cli} start {left}"
 ```
 
-`start` accepts `--mode`, `--patterns`, `--main-action`, `--ctrl-action`, `--alt-action` and `--shift-action`, see `tmux-fingers start --help`.
+`start` accepts `--mode`, `--patterns`, `--seek`, `--main-action`, `--ctrl-action`, `--alt-action` and `--shift-action`, see `tmux-fingers start --help`.
 
 ## Development
 
@@ -159,6 +166,8 @@ Logs go to `$XDG_STATE_HOME/tmux-fingers/fingers.log`, and `tmux-fingers info` p
 This is a port of [tmux-fingers](https://github.com/Morantron/tmux-fingers) by [Jorge Morante](https://github.com/Morantron) and its contributors.
 The design, the hint algorithm, the built-in patterns, the options and their documentation all come from upstream, this project only reimplements them in Rust.
 If you like it, go star the original.
+
+Seek mode is modeled on [tmux-easy-motion](https://github.com/IngoMeyer441/tmux-easy-motion) by [Ingo Meyer](https://github.com/IngoMeyer441).
 
 ## License
 

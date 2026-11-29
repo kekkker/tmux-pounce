@@ -254,6 +254,115 @@ fn jump_mode_moves_the_cursor_to_the_match() {
     assert_eq!(cursor, "1 33,1");
 }
 
+const SEEK_CONF: &str = "set -g mode-keys vi\nset -g @fingers-seek-key s";
+
+/// Hint drawn at `(line, column)` of the screen.
+fn hint_at(screen: &str, line: usize, column: usize) -> String {
+    let line = screen.lines().nth(line).unwrap();
+    line.chars().nth(column).unwrap().to_string()
+}
+
+#[test]
+fn seek_jumps_to_a_typed_character() {
+    let h = Harness::new("seek", SEEK_CONF);
+    h.keys(&["C-b", "s"]);
+    h.wait_for("seek prompt", || h.screen().contains("seek:"));
+    h.enter_fingers_mode(&["/"]);
+    // Every slash is hinted, nothing else is.
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    assert!(
+        !lines[1].contains('/') && !lines[2].contains('/'),
+        "{screen}"
+    );
+    assert!(lines[1].starts_with("see ") && lines[1].contains("example.com"));
+    assert!(lines[3].starts_with("192.168.0.1"));
+
+    h.keys(&[&hint_at(&screen, 1, 33)]);
+    h.wait_for_exit();
+    let cursor = h.inner(&[
+        "display-message",
+        "-p",
+        "#{pane_in_mode} #{copy_cursor_x},#{copy_cursor_y}",
+    ]);
+    assert_eq!(cursor, "1 33,1");
+    // Jumping leaves the clipboard alone.
+    assert_eq!(h.buffer(), "");
+}
+
+#[test]
+fn seek_works_in_copy_mode_and_matches_literally() {
+    let h = Harness::new("seek-copy", SEEK_CONF);
+    h.keys(&["C-b", "["]);
+    h.wait_for("copy mode", || {
+        h.inner(&["display-message", "-p", "#{pane_in_mode}"]) == "1"
+    });
+    h.keys(&["s"]);
+    h.wait_for("seek prompt", || h.screen().contains("seek:"));
+    // A regex metacharacter, only actual dots get hints.
+    h.enter_fingers_mode(&["."]);
+    let screen = h.screen();
+    let ip: Vec<char> = screen.lines().nth(3).unwrap().chars().collect();
+    assert_eq!(ip[..3], ['1', '9', '2'], "{screen}");
+    assert_ne!(ip[3], '.');
+    assert!(
+        screen
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("see https://example")
+    );
+
+    h.keys(&[&hint_at(&screen, 3, 7)]);
+    h.wait_for_exit();
+    let cursor = h.inner(&[
+        "display-message",
+        "-p",
+        "#{pane_in_mode} #{copy_cursor_x},#{copy_cursor_y}",
+    ]);
+    assert_eq!(cursor, "1 7,3");
+}
+
+#[test]
+fn seek_with_more_matches_than_hint_letters() {
+    // 11 spaces and 9 letters: the first spaces get two letter hints, which
+    // cover the char after them.
+    let conf = format!("{SEEK_CONF}\nset -g @fingers-keyboard-layout qwerty-homerow");
+    let h = Harness::new("seek-many", &conf);
+    h.keys(&["C-b", "s"]);
+    h.wait_for("seek prompt", || h.screen().contains("seek:"));
+    h.enter_fingers_mode(&["Space"]);
+    let screen = h.screen();
+    let first: Vec<char> = screen.lines().next().unwrap().chars().collect();
+    let hint: String = first[6..8].iter().collect();
+    assert!(hint.chars().all(|c| "asdfjklgh".contains(c)), "{screen}");
+    assert_eq!(first[..6].iter().collect::<String>(), "commit");
+    assert_eq!(
+        first[8..].iter().collect::<String>(),
+        "a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+    );
+
+    h.keys(&[&hint[..1], &hint[1..]]);
+    h.wait_for_exit();
+    let cursor = h.inner(&[
+        "display-message",
+        "-p",
+        "#{pane_in_mode} #{copy_cursor_x},#{copy_cursor_y}",
+    ]);
+    assert_eq!(cursor, "1 6,0");
+}
+
+#[test]
+fn seek_without_matches_exits_right_away() {
+    let h = Harness::new("seek-none", SEEK_CONF);
+    h.keys(&["C-b", "s"]);
+    h.wait_for("seek prompt", || h.screen().contains("seek:"));
+    h.keys(&["X"]);
+    h.wait_for("message", || h.screen().contains("no X on screen"));
+    h.wait_for_exit();
+    assert_eq!(h.inner(&["display-message", "-p", "#{pane_in_mode}"]), "0");
+}
+
 #[test]
 fn custom_patterns_and_actions() {
     let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))

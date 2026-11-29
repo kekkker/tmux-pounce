@@ -9,7 +9,11 @@ use crate::dirs;
 use crate::tmux::Tmux;
 
 /// Options the plugin sets itself, not user configuration.
-const PRIVATE_OPTIONS: [&str; 1] = ["cli"];
+const PRIVATE_OPTIONS: [&str; 2] = ["cli", SEEK_INPUT];
+
+/// Holds the character typed at the seek prompt, so it reaches the shell
+/// command quoted by tmux (`#{q:...}`) whatever it is.
+const SEEK_INPUT: &str = "seek-input";
 
 pub fn run() -> ExitCode {
     let tmux = Tmux::new("");
@@ -67,6 +71,34 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
         for (key, mode) in [(&config.key, ""), (&config.jump_key, " --mode jump")] {
             let cmd = format!("{cli_sh} start{mode} '#{{pane_id}}' >>{log} 2>&1");
             tmux.exec(&["bind-key", key, "run-shell", "-b", &cmd]);
+        }
+    }
+
+    // Opt-in, so bound even without the default bindings.
+    if !config.seek_key.is_empty() {
+        let log = shell_quote(&dirs::log_path().to_string_lossy());
+        let prompt = format!(
+            "set-option -g @fingers-{SEEK_INPUT} \"%%%\" ; \
+             run-shell -b \"{cli_sh} start --seek #{{q:@fingers-{SEEK_INPUT}}} '#{{pane_id}}' >>{log} 2>&1\""
+        );
+        let copy_table = match tmux.exec(&["show-options", "-gwv", "mode-keys"]).as_str() {
+            "vi" => "copy-mode-vi",
+            _ => "copy-mode",
+        };
+        for table in ["prefix", copy_table] {
+            let key = &config.seek_key;
+            let args = [
+                "bind-key",
+                "-T",
+                table,
+                key,
+                "command-prompt",
+                "-1",
+                "-p",
+                "seek:",
+                &prompt,
+            ];
+            tmux.exec(&args);
         }
     }
 

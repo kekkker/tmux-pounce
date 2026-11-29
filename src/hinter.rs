@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 
 use pcre2::bytes::Regex;
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::formatter::MatchFormatter;
 use crate::huffman;
@@ -61,9 +61,9 @@ pub struct Hinter {
     match_groups: Vec<usize>,
     alphabet: Vec<String>,
     formatter: MatchFormatter,
-    /// Identical matches share one hint (not used in jump mode, where every
-    /// position matters).
-    reuse_hints: bool,
+    /// Jump mode: every match gets its own hint, since every position matters,
+    /// and hints may cover the text after their match.
+    jump: bool,
     n_matches: usize,
     hints: Vec<String>,
     target_by_hint: HashMap<String, Target>,
@@ -77,7 +77,7 @@ impl Hinter {
         regex: Regex,
         alphabet: Vec<String>,
         formatter: MatchFormatter,
-        reuse_hints: bool,
+        jump: bool,
     ) -> Self {
         let match_groups = regex
             .capture_names()
@@ -94,7 +94,7 @@ impl Hinter {
             match_groups,
             alphabet,
             formatter,
-            reuse_hints,
+            jump,
             n_matches: 0,
             hints: Vec::new(),
             target_by_hint: HashMap::new(),
@@ -102,6 +102,10 @@ impl Hinter {
         };
         hinter.n_matches = hinter.count_matches();
         hinter
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.n_matches == 0
     }
 
     pub fn lookup(&self, hint: &str) -> Option<&Target> {
@@ -139,28 +143,74 @@ impl Hinter {
         state: &State,
         out: &mut String,
     ) -> Result<(), Error> {
-        let mut result = String::new();
-        let mut last = 0;
-        for found in self.find(line) {
-            result.push_str(&line[last..found.start]);
-            result.push_str(&self.replace(line, &found, index, state)?);
-            last = found.end;
-        }
-        result.push_str(&line[last..]);
-
         let tab_positions: Vec<usize> = line
             .chars()
             .enumerate()
             .filter(|(_, c)| *c == '\t')
             .map(|(i, _)| i)
             .collect();
-        let (result, tab_correction) = expand_tabs(&result, &tab_positions);
-
         let line_width: usize = line
             .chars()
             .map(|c| if c == '\t' { 1 } else { c.width().unwrap_or(0) })
             .sum();
-        let padding = self.width.saturating_sub(line_width + tab_correction);
+
+        let mut result = String::new();
+        let mut last = 0;
+        // Cells hints added past the end of the line.
+        let mut grown = 0;
+        let found = self.find(line);
+        if self.jump {
+            let free = self
+                .width
+                .saturating_sub(line_width + expand_tabs(line, &tab_positions).1);
+            let hints = found
+                .iter()
+                .map(|_| self.hints.pop().ok_or(Error::TooManyMatches))
+                .collect::<Result<Vec<_>, _>>()?;
+            for (i, (f, hint)) in found.iter().zip(&hints).enumerate() {
+                let next_shown = found[i + 1..]
+                    .iter()
+                    .zip(&hints[i + 1..])
+                    .find(|(_, h)| h.starts_with(&state.input))
+                    .map_or(line.len(), |(f, _)| f.start);
+                let column = line[..f.capture.map_or(f.start, |c| c.0)].chars().count();
+                self.target_by_hint.insert(
+                    hint.clone(),
+                    Target {
+                        text: f.captured(line).to_owned(),
+                        hint: hint.clone(),
+                        offset: (index, column),
+                    },
+                );
+                // Covered by the previous hint.
+                if f.start < last {
+                    continue;
+                }
+                result.push_str(&line[last..f.start]);
+                let room = if next_shown == line.len() {
+                    free - grown
+                } else {
+                    0
+                };
+                let (text, end, spilled) =
+                    self.replace_jump(line, f, hint, state, next_shown, room);
+                result.push_str(&text);
+                last = end;
+                grown += spilled;
+            }
+        } else {
+            for f in found {
+                result.push_str(&line[last..f.start]);
+                result.push_str(&self.replace(line, &f, index, state)?);
+                last = f.end;
+            }
+        }
+        result.push_str(&line[last..]);
+
+        let (result, tab_correction) = expand_tabs(&result, &tab_positions);
+        let padding = self
+            .width
+            .saturating_sub(line_width + tab_correction + grown);
 
         out.push_str(&self.formatter.backdrop_style);
         out.push_str(&result);
@@ -213,8 +263,61 @@ impl Hinter {
             .format(&hint, text, selected, relative_offset))
     }
 
+    /// Renders a jump mode match. The hint shows without the letters typed so
+    /// far, and covers the text after the match up to `limit` (a byte offset)
+    /// when it is longer than the match, then up to `room` cells past the end
+    /// of the line. What still doesn't fit is cut, typing narrows the hints
+    /// down until they fit.
+    ///
+    /// Returns the rendered text, the byte offset where it ends in `line`, and
+    /// the cells added past the end of the line.
+    fn replace_jump(
+        &self,
+        line: &str,
+        found: &Found,
+        hint: &str,
+        state: &State,
+        limit: usize,
+        room: usize,
+    ) -> (String, usize, usize) {
+        let Some(shown) = hint.strip_prefix(state.input.as_str()) else {
+            return (line[found.start..found.end].to_owned(), found.end, 0);
+        };
+        let (start, captured_end) = found.capture.unwrap_or((found.start, found.end));
+        let mut cells = line[start..captured_end].width();
+        let mut end = captured_end;
+        for c in line[captured_end..limit].chars() {
+            if cells >= shown.len() || c == '\t' {
+                break;
+            }
+            cells += c.width().unwrap_or(0);
+            end += c.len_utf8();
+        }
+        let spilled = if end == line.len() {
+            shown.len().saturating_sub(cells).min(room)
+        } else {
+            0
+        };
+        let shown = &shown[..shown.len().min(cells + spilled)];
+
+        // The hint covers `start..end`, the rest of the match is printed after it.
+        let offset = (found.capture.is_some() || end > found.end).then(|| {
+            (
+                line[found.start..start].chars().count(),
+                line[start..end].chars().count(),
+            )
+        });
+        let end = end.max(found.end);
+        let text = &line[found.start..end];
+        (
+            self.formatter.format(shown, text, false, offset),
+            end,
+            spilled,
+        )
+    }
+
     fn hint_for_text(&mut self, text: &str) -> Result<String, Error> {
-        if self.reuse_hints
+        if !self.jump
             && let Some(hint) = self.hint_by_text.get(text)
         {
             return Ok(hint.clone());
@@ -247,7 +350,7 @@ impl Hinter {
     }
 
     fn count_matches(&self) -> usize {
-        if self.reuse_hints {
+        if !self.jump {
             let mut unique = HashSet::new();
             for line in &self.lines {
                 for found in self.find(line) {
@@ -311,7 +414,7 @@ mod tests {
             patterns::compile_all(&all).unwrap(),
             "asdf".chars().map(String::from).collect(),
             formatter(),
-            reuse_hints,
+            !reuse_hints,
         )
     }
 
@@ -406,7 +509,7 @@ mod tests {
             patterns::compile_all(&["x[0-9]", "[0-9]{4}"]).unwrap(),
             "asdf".chars().map(String::from).collect(),
             formatter(),
-            true,
+            false,
         );
         render(&mut h, &State::default());
         // 6 unique matches but every two-letter hint is too long for "xN".
@@ -415,6 +518,64 @@ mod tests {
                 .values()
                 .all(|t| t.text.len() >= t.hint.len())
         );
+    }
+
+    /// Jump mode hinter seeking `x`, with a four letter alphabet.
+    fn seek(input: &str, width: usize) -> Hinter {
+        Hinter::new(
+            input.split('\n').map(str::to_owned).collect(),
+            width,
+            patterns::compile(&patterns::escape("x")).unwrap(),
+            "asdf".chars().map(String::from).collect(),
+            formatter(),
+            true,
+        )
+    }
+
+    /// What ends up on screen, without the test styles.
+    fn visible(rendered: &str) -> String {
+        rendered.replace(['[', ']'], "")
+    }
+
+    #[test]
+    fn jump_hints_longer_than_the_match_spill_onto_the_next_chars() {
+        // Six one char matches, more than the alphabet: some hints are two letters.
+        let mut h = seek("x1 x2 x3 x4 x5 x6", 17);
+        let out = render(&mut h, &State::default());
+        assert_eq!(h.target_by_hint.len(), 6, "{out}");
+        assert_eq!(out, "]][sd]] ]][ss]] ]][sa]] ]][f]]4 ]][d]]5 ]][a]]6");
+        assert_eq!(visible(&out).chars().count(), 17);
+        assert_eq!(h.lookup("sd").unwrap().offset, (0, 0));
+    }
+
+    #[test]
+    fn jump_hints_without_room_show_their_first_letters_until_typed() {
+        let mut h = seek("xxxxxx", 6);
+        let out = render(&mut h, &State::default());
+        assert_eq!(h.target_by_hint.len(), 6, "{out}");
+        // Only the last hint has room to spill, into the line padding there is none of.
+        assert_eq!(visible(&out), "sssfda");
+
+        // Typing the first letter leaves the rest of the hints, which now fit.
+        let state = State {
+            input: "s".into(),
+            ..State::default()
+        };
+        let out = render(&mut h, &state);
+        assert_eq!(visible(&out), "dsaxxx");
+        assert_eq!(h.lookup("ss").unwrap().offset, (0, 1));
+    }
+
+    #[test]
+    fn jump_hints_spill_into_the_line_padding() {
+        // The first match gets a two letter hint, with one cell of padding after it.
+        let mut h = seek("aaax\nx x x x x", 5);
+        let out = render(&mut h, &State::default());
+        assert_eq!(visible(&out).lines().next(), Some("aaasd"));
+        // Without padding, it is cut.
+        let mut h = seek("aaax\nx x x x x", 4);
+        let out = render(&mut h, &State::default());
+        assert_eq!(visible(&out).lines().next(), Some("aaas"));
     }
 
     #[test]

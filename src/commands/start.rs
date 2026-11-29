@@ -20,6 +20,8 @@ pub struct Args {
     pub pane: String,
     pub jump: bool,
     pub patterns: Option<String>,
+    /// Literal text to hint instead of patterns.
+    pub seek: Option<String>,
     pub overrides: Overrides,
 }
 
@@ -40,28 +42,16 @@ pub fn run(args: Args) {
         return;
     };
 
-    let pattern_list = match &args.patterns {
-        Some(names) => match names
-            .split(',')
-            .map(|n| config.pattern(n).ok_or(n))
-            .collect()
-        {
-            Ok(list) => list,
-            Err(unknown) => {
-                tmux.display_message(
-                    &format!("[tmux-fingers] error: Unknown pattern {unknown}"),
-                    5000,
-                );
+    let regex = match &args.seek {
+        Some(text) => patterns::compile(&patterns::escape(text)),
+        None => {
+            let Some(pattern_list) = pattern_list(&tmux, &config, args.patterns.as_deref()) else {
                 return;
-            }
-        },
-        None => config
-            .patterns
-            .values()
-            .map(String::as_str)
-            .collect::<Vec<_>>(),
+            };
+            patterns::compile_all(&pattern_list)
+        }
     };
-    let regex = match patterns::compile_all(&pattern_list) {
+    let regex = match regex {
         Ok(regex) => regex,
         Err(e) => {
             tmux.display_message(&format!("[tmux-fingers] error: {e}"), 5000);
@@ -79,6 +69,20 @@ pub fn run(args: Args) {
         .iter()
         .any(|line| !line.is_ascii() || line.chars().count() > target.pane_width);
 
+    let hinter = Hinter::new(
+        lines,
+        target.pane_width,
+        regex,
+        config.alphabet(),
+        MatchFormatter::from_config(&config),
+        args.jump,
+    );
+    // A seek for a character that isn't on screen has nothing to pick.
+    if let Some(text) = args.seek.as_deref().filter(|_| hinter.is_empty()) {
+        tmux.display_message(&format!("[tmux-fingers] no {text} on screen"), 1000);
+        return;
+    }
+
     let Some(window) = tmux.create_window("[fingers]", "cat") else {
         log::error("could not create the fingers window");
         return;
@@ -92,14 +96,6 @@ pub fn run(args: Args) {
         }
     };
 
-    let hinter = Hinter::new(
-        lines,
-        target.pane_width,
-        regex,
-        config.alphabet(),
-        MatchFormatter::from_config(&config),
-        !args.jump,
-    );
     let mut view = View::new(hinter, tty, args.jump);
 
     // The fingers window must match the target pane's size, otherwise wrapped
@@ -145,6 +141,31 @@ pub fn run(args: Args) {
             jump: args.jump,
         };
         process_result(&runner, &view, &target);
+    }
+}
+
+/// Patterns to hint: the named ones, or all configured. Reports unknown names.
+fn pattern_list<'a>(
+    tmux: &Tmux,
+    config: &'a Config,
+    names: Option<&'a str>,
+) -> Option<Vec<&'a str>> {
+    match names {
+        Some(names) => match names
+            .split(',')
+            .map(|n| config.pattern(n).ok_or(n))
+            .collect()
+        {
+            Ok(list) => Some(list),
+            Err(unknown) => {
+                tmux.display_message(
+                    &format!("[tmux-fingers] error: Unknown pattern {unknown}"),
+                    5000,
+                );
+                None
+            }
+        },
+        None => Some(config.patterns.values().map(String::as_str).collect()),
     }
 }
 

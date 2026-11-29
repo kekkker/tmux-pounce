@@ -16,7 +16,9 @@ Patterns are PCRE2, so `\K`, lookarounds and named groups work.
 
 ## How much faster
 
-Measured with [`bench/compare.sh`](bench/compare.sh) against the official upstream 2.6.2 release binary, median of 50 runs, on an AMD Ryzen 7 7800X3D running Arch Linux and tmux 3.8:
+### Than tmux-fingers
+
+Measured with [`bench/compare.sh`](bench/compare.sh) against the official tmux-fingers 2.6.2 release binary, median of 50 runs, on an AMD Ryzen 7 7800X3D running Arch Linux and tmux 3.8:
 
 | | tmux-fingers (Crystal) | tmux-pounce (Rust) | speedup |
 | --- | --- | --- | --- |
@@ -41,9 +43,31 @@ cargo build --release
 bench/compare.sh /path/to/upstream/tmux-fingers target/release/tmux-pounce 50
 ```
 
+### Than tmux-easy-motion
+
+Seek mode against the bidirectional `f` motion of [tmux-easy-motion](https://github.com/IngoMeyer441/tmux-easy-motion) (commit `1a1aca6`), measured with [`bench/seek.sh`](bench/seek.sh) on the same machine, median of 50 runs:
+
+| | tmux-easy-motion (bash + Python) | tmux-pounce (Rust) | speedup |
+| --- | --- | --- | --- |
+| typing the character until hints are on screen | 129.2 ms | 14.0 ms | 9.3x |
+
+Keys go through a real tmux client, and both tools hint the same text in the same pane with the same style.
+The clock starts when the character is typed at the prompt, and the latency of the measurement itself (a key press echoed in the pane, about 5 ms) is subtracted.
+
+Where the time goes: easy-motion runs a chain of bash scripts that call `tmux` and helpers like `mktemp`, `mkfifo` and `cut` dozens of times, then starts Python, which takes about 27 ms on its own.
+tmux-pounce is a single process that starts in under a millisecond.
+
+To reproduce:
+
+```sh
+cargo build --release
+git clone https://github.com/IngoMeyer441/tmux-easy-motion /tmp/tmux-easy-motion
+bench/seek.sh /tmp/tmux-easy-motion target/release/tmux-pounce 50
+```
+
 Building only needs a Rust toolchain, and `cargo install` works anywhere Rust does.
 
-It also fixes a few bugs of tmux-fingers:
+## Fixes over tmux-fingers
 
 * Lines with CJK or emoji are padded by their display width, so they no longer wrap and scroll the hinted view.
 * A hint covering a wide character keeps the line aligned.

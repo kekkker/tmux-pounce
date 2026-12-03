@@ -75,6 +75,7 @@ Building only needs a Rust toolchain, and `cargo install` works anywhere Rust do
 * Custom pattern names keep their dashes, so `@pounce-pattern-my-thing` can be used as `--patterns my-thing` (`my_thing` still works).
 * Jump mode with a target like `{left}` jumps in the targeted pane.
 * tmux state (prefix, key table, panes) is always restored, even when something fails mid-way.
+* The letters of a hint typed quickly can't arrive out of order and pick another match.
 * tmux commands are passed as argument vectors, never through a shell, so values with quotes or spaces are safe.
 * Text that full screen programs like Codex draw row by row, such as a long URL, is matched as a whole when it fills the rows to the edge, so the whole URL gets copied.
 * Jump mode only moves the cursor, it no longer overwrites the clipboard with the match.

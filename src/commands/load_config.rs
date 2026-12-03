@@ -102,7 +102,9 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
         }
     }
 
-    // All pounce mode bindings in one tmux invocation.
+    // All pounce mode bindings in one tmux invocation. Without -b, tmux waits
+    // for each send-input before handling the next key, so the letters of a
+    // hint typed quickly can't arrive out of order.
     let mut args: Vec<String> = Vec::new();
     let mut bind = |key: String, command: &str| {
         if !args.is_empty() {
@@ -114,7 +116,6 @@ fn setup_bindings(tmux: &Tmux, config: &Config, cli: &Path) {
             "-Tpounce".into(),
             key,
             "run-shell".into(),
-            "-b".into(),
             cmd,
         ]);
     };

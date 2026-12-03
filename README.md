@@ -76,6 +76,7 @@ Building only needs a Rust toolchain, and `cargo install` works anywhere Rust do
 * Jump mode with a target like `{left}` jumps in the targeted pane.
 * tmux state (prefix, key table, panes) is always restored, even when something fails mid-way.
 * tmux commands are passed as argument vectors, never through a shell, so values with quotes or spaces are safe.
+* Text that full screen programs like Codex draw row by row, such as a long URL, is matched as a whole when it fills the rows to the edge, so the whole URL gets copied.
 * Jump mode only moves the cursor, it no longer overwrites the clipboard with the match.
 * Jump hints longer than their match cover the characters after it, instead of disappearing.
   When two matches are too close for that, only the first letter shows, and typing it reveals the rest.

@@ -364,6 +364,33 @@ impl Hinter {
     }
 }
 
+/// Joins each line that fills the pane exactly (one or more full rows) with
+/// the next one. Full screen programs draw long text such as URLs row by row,
+/// so tmux doesn't mark those rows as wrapped and `capture-pane -J` keeps them
+/// apart. Printed joined, the text wraps at the same place, so nothing moves.
+pub fn join_full_rows(lines: Vec<String>, width: usize) -> Vec<String> {
+    let mut joined: Vec<String> = Vec::with_capacity(lines.len());
+    let mut continues = false;
+    for line in lines {
+        match joined.last_mut() {
+            Some(last) if continues && !line.is_empty() => last.push_str(&line),
+            _ => joined.push(line),
+        }
+        let last = joined.last().expect("a line was just added");
+        let cells = display_width(last);
+        continues = width > 0 && cells > 0 && cells.is_multiple_of(width);
+    }
+    joined
+}
+
+/// Cells taken by `line`, with tabs expanded to the next multiple of 8.
+fn display_width(line: &str) -> usize {
+    line.chars().fold(0, |cells, c| match c {
+        '\t' => cells + 8 - cells % 8,
+        c => cells + c.width().unwrap_or(0),
+    })
+}
+
 /// Expands tabs to the next multiple of 8, returning the extra chars added.
 ///
 /// `tab_positions` are char indices of the tabs in the original line, since
@@ -576,6 +603,22 @@ mod tests {
         let mut h = seek("aaax\nx x x x x", 4);
         let out = render(&mut h, &State::default());
         assert_eq!(visible(&out).lines().next(), Some("aaas"));
+    }
+
+    #[test]
+    fn joins_rows_that_fill_the_pane() {
+        let lines = |text: &str| text.split('\n').map(str::to_owned).collect::<Vec<_>>();
+        // A URL drawn over three rows of four cells, then unrelated lines.
+        assert_eq!(
+            join_full_rows(lines("http\ns://\nx.o\nnext\n\nend"), 4),
+            ["https://x.o", "next", "", "end"]
+        );
+        // An empty row after a full one stays, so the rows below don't move.
+        assert_eq!(join_full_rows(lines("abcd\n\nef"), 4), ["abcd", "", "ef"]);
+        // Short rows and wide chars filling the width.
+        assert_eq!(join_full_rows(lines("abc\nd"), 4), ["abc", "d"]);
+        assert_eq!(join_full_rows(lines("日本\nx"), 4), ["日本x"]);
+        assert_eq!(join_full_rows(lines("a\tb\nx"), 9), ["a\tbx"]);
     }
 
     #[test]

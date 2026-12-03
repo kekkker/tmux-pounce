@@ -24,13 +24,17 @@ struct Harness {
 
 impl Harness {
     fn new(name: &str, extra_conf: &str) -> Harness {
+        Harness::with_fixture(name, extra_conf, FIXTURE)
+    }
+
+    fn with_fixture(name: &str, extra_conf: &str, fixture_text: &str) -> Harness {
         let id = format!("{}-{name}", std::process::id());
         let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("e2e-{id}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
 
         let fixture = dir.join("fixture.txt");
-        std::fs::write(&fixture, FIXTURE).unwrap();
+        std::fs::write(&fixture, fixture_text).unwrap();
         let conf = dir.join("tmux.conf");
         std::fs::write(
             &conf,
@@ -70,8 +74,9 @@ impl Harness {
             "12",
             &client,
         ]);
+        let last_line = fixture_text.trim_end().lines().last().unwrap();
         harness.wait_for("fixture to be shown", || {
-            harness.screen().contains("192.168.0.1")
+            harness.screen().contains(last_line)
         });
         harness
     }
@@ -361,6 +366,41 @@ fn seek_without_matches_exits_right_away() {
     h.wait_for("message", || h.screen().contains("no X on screen"));
     h.wait_for_exit();
     assert_eq!(h.inner(&["display-message", "-p", "#{pane_in_mode}"]), "0");
+}
+
+#[test]
+fn copies_a_url_split_over_full_width_rows() {
+    // Full screen programs like Codex draw a long URL row by row, so tmux
+    // doesn't know the rows belong together.
+    let url = format!(
+        "https://example.com/oauth/authorize?state={}",
+        "x".repeat(150)
+    );
+    let indented = format!("  {url}");
+    let rows: Vec<String> = indented
+        .as_bytes()
+        .chunks(80)
+        .map(|c| String::from_utf8(c.to_vec()).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 3);
+    let fixture = format!(
+        "Open this link:\n{}\n\nPress esc to cancel\n",
+        rows.join("\n")
+    );
+    let h = Harness::with_fixture("split-url", "", &fixture);
+
+    h.enter_pounce_mode(&["C-b", "F"]);
+    // Rows stay where they were.
+    let screen = h.screen();
+    let lines: Vec<&str> = screen.lines().collect();
+    assert_eq!(lines[2], rows[1], "{screen}");
+    assert_eq!(lines[3], rows[2]);
+    assert_eq!(lines[5], "Press esc to cancel");
+
+    let hint = lines[1].chars().nth(2).unwrap().to_string();
+    h.keys(&[&hint]);
+    h.wait_for_exit();
+    assert_eq!(h.buffer(), url);
 }
 
 #[test]

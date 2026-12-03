@@ -10,7 +10,7 @@ use std::fs::{File, OpenOptions};
 use crate::action::{ActionRunner, Overrides, Selection};
 use crate::config::Config;
 use crate::formatter::MatchFormatter;
-use crate::hinter::Hinter;
+use crate::hinter::{self, Hinter};
 use crate::input_socket::InputSocket;
 use crate::tmux::{Pane, Tmux, Window};
 use crate::view::View;
@@ -60,11 +60,15 @@ pub fn run(args: Args) {
     };
 
     let saved = save_state(&tmux);
-    let lines: Vec<String> = tmux
+    let mut lines: Vec<String> = tmux
         .capture_pane(&target, !args.jump)
         .split('\n')
         .map(str::to_owned)
         .collect();
+    // Jump mode needs the screen rows as they are, to place the cursor.
+    if !args.jump {
+        lines = hinter::join_full_rows(lines, target.pane_width);
+    }
     let needs_resize = lines
         .iter()
         .any(|line| !line.is_ascii() || line.chars().count() > target.pane_width);
